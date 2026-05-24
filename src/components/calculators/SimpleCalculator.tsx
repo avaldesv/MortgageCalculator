@@ -3,7 +3,7 @@ import { Calculator } from 'lucide-react'
 import { Card, Button, InputField, SelectField, Disclaimer } from '../ui/InputField'
 import { PaymentBreakdownChart, MonthlyPaymentBar } from '../charts/PaymentBreakdownChart'
 import { SummaryCards } from '../ui/SummaryCards'
-import { calculateMortgage, formatCurrency } from '../../utils/mortgageCalculations'
+import { calculateMortgage, estimatePMI, formatCurrency } from '../../utils/mortgageCalculations'
 
 export function SimpleCalculator() {
   const [homePrice, setHomePrice] = useState(425000)
@@ -12,9 +12,11 @@ export function SimpleCalculator() {
   const [loanTerm, setLoanTerm] = useState(30)
   const [propertyTax, setPropertyTax] = useState(5100)
   const [homeInsurance, setHomeInsurance] = useState(1800)
-  const [pmi, setPmi] = useState(0)
   const [hoa, setHoa] = useState(0)
-  const [showOptional, setShowOptional] = useState(false)
+
+  const loanAmount = Math.max(0, homePrice - downPayment)
+  const downPaymentPercent = homePrice > 0 ? (downPayment / homePrice) * 100 : 0
+  const autoPmi = useMemo(() => estimatePMI(loanAmount, homePrice), [loanAmount, homePrice])
 
   const result = useMemo(
     () =>
@@ -25,11 +27,15 @@ export function SimpleCalculator() {
         loanTermYears: loanTerm,
         propertyTaxAnnual: propertyTax,
         homeInsuranceAnnual: homeInsurance,
-        pmiMonthly: pmi || undefined,
         hoaMonthly: hoa || undefined,
       }),
-    [homePrice, downPayment, interestRate, loanTerm, propertyTax, homeInsurance, pmi, hoa],
+    [homePrice, downPayment, interestRate, loanTerm, propertyTax, homeInsurance, hoa],
   )
+
+  const pmiHint =
+    downPaymentPercent >= 20
+      ? 'Not required with 20%+ down payment'
+      : 'Auto-calculated at ~0.5% of loan amount annually'
 
   const breakdownItems = [
     { label: 'Principal & Interest', value: result.breakdown.principalAndInterest },
@@ -37,7 +43,7 @@ export function SimpleCalculator() {
     { label: 'Home Insurance', value: result.breakdown.homeInsurance },
     { label: 'PMI', value: result.breakdown.pmi },
     { label: 'HOA', value: result.breakdown.hoa },
-  ].filter((item) => item.value > 0)
+  ].filter((item) => item.label === 'PMI' || item.label === 'HOA' || item.value > 0)
 
   return (
     <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 md:py-12">
@@ -79,16 +85,18 @@ export function SimpleCalculator() {
             <InputField label="Property Tax (annual)" type="number" prefix="$" value={propertyTax} onChange={(e) => setPropertyTax(Number(e.target.value))} />
             <InputField label="Home Insurance (annual)" type="number" prefix="$" value={homeInsurance} onChange={(e) => setHomeInsurance(Number(e.target.value))} />
 
-            <button type="button" onClick={() => setShowOptional(!showOptional)} className="text-sm text-brand-600 font-medium hover:text-brand-700">
-              {showOptional ? '- Hide optional fields' : '+ Add PMI & HOA (optional)'}
-            </button>
-
-            {showOptional && (
-              <section className="grid grid-cols-2 gap-4">
-                <InputField label="PMI (monthly)" type="number" prefix="$" value={pmi} onChange={(e) => setPmi(Number(e.target.value))} />
-                <InputField label="HOA (monthly)" type="number" prefix="$" value={hoa} onChange={(e) => setHoa(Number(e.target.value))} />
-              </section>
-            )}
+            <section className="grid grid-cols-2 gap-4">
+              <InputField
+                label="PMI (monthly)"
+                type="number"
+                prefix="$"
+                value={Math.round(autoPmi * 100) / 100}
+                readOnly
+                hint={pmiHint}
+                className="bg-navy-50 text-navy-700 cursor-default"
+              />
+              <InputField label="HOA (monthly)" type="number" prefix="$" value={hoa} onChange={(e) => setHoa(Number(e.target.value))} />
+            </section>
 
             <Button className="w-full" size="lg" type="submit">
               <Calculator className="w-4 h-4" />
